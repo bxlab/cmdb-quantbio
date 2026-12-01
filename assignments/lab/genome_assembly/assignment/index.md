@@ -2,244 +2,148 @@
 
 ## Assignment Overview
 
-In today’s assignment, you will be simulating sequencing coverage data across a genome. The goal is to understand how probability distributions can inform the amount of coverage needed to reconstruct an entire genome. You will also be introduced to genome assembly, by constructing a de Bruijn graph assembly. This assembly will be visualized as a directed graph using `graphviz`.
+When we sequence a genome, we don't get one long readout — we get millions of short reads (50-300 bp), each a random fragment of the genome. Assembly is the process of piecing these reads back together.
 
-## Exercises 
+One major strategy, used by assemblers like **SPAdes** and **ABySS**, is the **De Bruijn graph** approach:
 
-### Exercise 1: Coverage simulator 
+1. Break every read into overlapping substrings of length *k*, called **k-mers**.
+2. Build a graph where each **node** is a (*k*-1)-mer, and each **edge** represents a k-mer connecting its prefix to its suffix.
+3. Reconstructing the genome becomes a problem of finding a walk through this graph that uses the right edges — ideally a single path that visits every edge once (an **Eulerian path**).
 
-#### **Step 1.1**
-In your `README.md` for this assignment, answer the following question (show your work):
-1. How many 100bp reads are needed to sequence a 1Mbp genome to 3x coverage?
+Example: the k-mer `ATG` (k=3) becomes an edge from node `AT` → node `TG`.
 
-#### **Step 1.2**
-Using Python, simulate sequencing 3x coverage of a 1Mbp genome with 100bp reads. Note that you do not need to actually simulate the sequences of the reads, you can just randomly sample positions in the genome and record the coverage. You do not need to consider the strand of each read.
+The key advantage over earlier "overlap graph" approaches is that De Bruijn graphs scale well to millions of reads. But they introduce their own headaches, which you'll discover in Part 4.
+<br><br>
 
-The start position of each read should have a uniform random probabilty at each possible starting position (0 through 999,900). You can record the coverage in an array of 1M positions.
+## Data
 
-Once you have all of your reads simulated and recorded, save your coverages (there should be 1 million) into a text file which you can open in R for plotting.
+The data for this assignment consist of two small text files containing overlapping reads from a simulated genome. You can copy them below and paste them into text files that you will use for the exercises.
 
-<details><summary><b><font color="#18BC9C">CLICK HERE FOR PSEUDOCODE</font></b></summary>
-  <pre>
-    <code>
-num_reads = calculate_number_of_reads(genomesize, readlength, coverage)
-​
-## use an array to keep track of the coverage at each position in the genome
-genome_coverage = initialize_array_with_zero(genomesize)
-​
-for i in range(len(num_reads)):
-
-  startpos = uniform_random(0,genomelength-readlength+1)
-  endpos = startpos + readlength
-  genomecoverage[startpos:endpos] += 1
-
-## get the range of coverages observed
-maxcoverage = max(genomecoverage)​
-xs = list(range(0, maxcoverage+1))
-
-## Get the poisson pmf at each of these
-poisson_estimates = get_poisson_estimates(xs, lambda = coverage)
-
-## Get normal pdf at each of these (i.e. the density between each adjacent pair of points)
-normal_estimates = get_normal_estimates(xs, mean = coverage, stddev = sqrt(coverage))
-​
-## now plot the histogram and probability distributions
-...
-    </code>
-  </pre>
-</details>
-
-#### **Step 1.3**
-
-Now using R, plot the histogram of coverage across the genome. Overlay the histogram with a Poisson distribution with **lambda = 3**. Also overlay the distribution with a Normal distribution with a **mean of 3 and a std. dev. of 1.73** (which is the square root of 3).
-* **HINT**: For the poisson and normal distributions, you’ll need to find the probability of getting a certain coverage. For the poisson distribution, this is called the probability mass function (PMF) of the distribution. Feel free to code this yourself using the appropriate equation, or you can take a look at the python `scipy.stats.poisson.pmf()` function (more [here](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.poisson.html)) or the R `dpois` function (more [here](https://www.rdocumentation.org/packages/stats/versions/3.3/topics/Poisson)). Unlike the Poisson distribution, the normal distribution is continuous, and so we will instead want to use the probability density function (PDF). Note that for both of these, this will give you the *probability* of observing each coverage. What do we need to do to transform these probabilities into a frequency count comparable to those in our histogram?
-
-Upload this plot as `ex1_3x_cov.png` in your submission directory. **All plots should be clearly labelled and easily interpretable** (i.e. axis labels, legend describing the three things plotted, etc.).
-
-#### **Step 1.4**
-Using your results from Step 1.3, answer the following questions in your `README.md`:
-1. In your simulation, how much of the genome has not been sequenced (has 0x coverage)?
-2. How well does this match Poisson expectations? How well does the normal distribution fit the data?
-
-#### **Step 1.5**
-Now, repeat the analysis with 10x coverage:
-1. Simulate using the appropriate number of reads
-2. In R, make a histogram. Overlay a Poisson distribution with **lambda = 10**. Overlay a Normal distribution with **mean = 10 and std. dev. = 3.16**. Upload this plot as `ex1_10x_cov.png` in your submission directory.
-3. In your `README.md`, answer the following questions:
-   1. In your simulation, how much of the genome has not been sequenced (has 0x coverage)?
-   2. How well does this match Poisson expectations? How well does the normal distribution fit the data?
-
-#### **Step 1.6**
-Now, repeat the analysis with 30x coverage:
-1. Simulate using the appropriate number of reads
-2. In R, make a histogram. Overlay a Poisson distribution with **lambda = 30**. Overlay a Normal distribution with **mean = 30 and std. dev. = 5.47**. Upload this plot as `ex1_30x_cov.png` in your submission directory.
-4. In your `README.md`, answer the following questions:
-   1. In your simulation, how much of the genome has not been sequenced (has 0x coverage)?
-   2. How well does this match Poisson expectations? How well does the normal distribution fit the data?
-
-### Exercise 2: De Bruijn graph construction
-
-#### **Step 2.1**
-
-Next, you're going to generate your own de Bruijn graph using a provided set of reads. Copy the list of reads below into your code:
+The following reads should be pasted into a file named `clean_reads.txt`:
 
 ```
-reads = ['ATTCA', 'ATTGA', 'CATTG', 'CTTAT', 'GATTG', 'TATTT', 'TCATT', 'TCTTA', 'TGATT', 'TTATT', 'TTCAT', 'TTCTT', 'TTGAT']
+ATGGCGT
+GGCGTGC
+CGTGCAC
+TGCACGT
+GCACGTA
+CACGTAT
+ACGTATG
 ```
-
-Write code to find all of the edges in the de Bruijn graph corresponding to the provided reads using **k = 3** (assume all reads are from the forward strand, no sequencing errors, complete coverage of the genome). Each edge should be of the format `ATT -> TTC`. Write all edges to a file, with each edge as its own line in the file.
-
-<details><summary><b><font color="#18BC9C">CLICK HERE FOR PSEUDOCODE</font></b></summary>
-  <pre>
-    <code>
-graph = set()
-
-for each read:
-  for i in range(len(read) - k):
-     kmer1 = read[i: i+k]
-     kmer2 = read[i+1: i+1+k]
-     add "kmer1 -> kmer2" to graph
-
-for each edge in graph:
-   print edge
-    </code>
-  </pre>
-</details>
-
-#### **Step 2.2**
-
-Now that we know all of the edges, we can go about actually visualizing the de Bruijn graph. For this task, we'll be using the [graphviz](https://graphviz.org/) command line tool.
-
-Create a `conda` environment for this assignment and install `graphviz`:
+The following reads should be pasted into a file named `repeat_reads.txt`:
 
 ```
-conda create -n graphviz -c conda-forge graphviz
-conda activate graphviz
+CAATTCG
+AATTCGG
+TTCGGAT
+TCGGATC
+CGGATCT
+GGATCTT
+ATTCGGA
+TCGGATC
+GGATCTT
+ATCTTTC
+CTTTCGG
+TTTCGGA
+TCGGAAT
+GGAATTG
+GAATTGG
 ```
+<br><br>
 
-#### **Step 2.3**
+## Exercises
 
-Graphviz's command line tool is called `dot`. Read more about how to use `dot` and the file format it's expecting [here](https://graphviz.org/doc/info/command.html).
-* **NOTE**: We're going to want to produce a *directed* graph.
+There are four parts to this assignment:
 
-Based on what you've read, modify your code from Step 2.1 to output the edges in a format `dot` can use.
-
-#### **Step 2.4**
-
-Now, use `dot` to produce a directed graph. Record the command you used in your `READMD.md`. Upload this graph as `ex2_digraph.png` in your submission directory. You do NOT need to upload the text file of edges you used to make the graph. 
-
-#### **Step 2.5**
-
-Assume that the maximum number of occurrences of any 3-mer in the actual genome is **five**. Using your graph from Step 2.4,  write one possible genome sequence that would produce these reads. Record your answer in your `README.md`.
-
-#### **Step 2.6**
-
-In a few sentences, what would it take to accurately reconstruct the sequence of the genome? Record your answer in your `README.md`.
-
-## Advanced Exercises
-
-### Exercise 3: K-mer uniqueness
-Download the human chomosome 22 DNA sequence using the following command:
-
-```
-wget https://schatz-lab.org/appliedgenomics2023/assignments/assignment1/chr22.fa.gz
-```
-#### **Background**
-
-A kmer is a substring of length k. For example, the string GATTACA, has these 3-mers: GAT, ATT, TTA, TAC, ACA.
-
-A string of length G has G - k + 1 kmers. For long strings, G - k + 1 is nearly the same as G e.g. for human using 19mers, 3,000,000,000 vs 2,999,999,986.
-
-While a string of length G has G-k+1 kmers, there may be many fewer *distinct* kmers. For example, in the string "GCATCATCATCATCATCATCAT..." the kmers are: GCA, CAT, ATC, TCA, CAT, ATC, TCA, CAT, ATC, TCA, CAT, .... As such, there are only 4 disinct kmers (GCA, CAT, ATC, TCA). Of these, GCA occurs once and the others occur many times.
-
-#### **Step 3.1** 
-
-How many As, Cs, Gs, Ts and Ns are found in the entire chromosome? If needed, convert lowercase letters to uppercase. Any other character can be converted to N. Record your answer in your `README.md`.
-
-#### **Step 3.2**
-
-Using Python, tally the frequency of all of the different 19-mers in the chromosome, and calculate the kmer frequency spectrum up to 1000 (e.g. how many kmers occur 1 time, how many occur 2 times, how many occur 3 times, etc.). Store this in a list. For this, convert lowercase letters to uppercase, and convert any character that is not A, C, G or T to A (especially N characters). We recommend you use a dictionary to tally the frequencies using this pseudocode.
-
-In your `README.md`, show the kmer frequency spectrum for 1 to 20, e.g. how many kmers occur 1 time, how many occur 2, ..., how many occur 20 times.
-
-<details><summary><b><font color="#18BC9C">CLICK HERE FOR PSEUDOCODE</font></b></summary>
-  <pre>
-    <code>
-## initialize kmer length
-k=19
-​
-## read genome, convert to upper case and convert non-DNA to 'A'
-genome_string = read_from_file("chr22.fa")
-​
-## dictionary that maps a kmer (like GAT) to a frequency (like 3)
-kmer_frequency = {}
-​
-## now scan the genome, extract kmers, and tally up their frequencies
-for i in range(len(genome_string)-k+1):
-  kmer = genome_string[i, i+k]  
-  kmer_frequency[kmer] = kmer_frequency[kmer] + 1
-​
-## now tally the frequencies in a dictionary that maps kmer frequency to count
-## also determine the maximum kmer frequency
-​
-tally = {}
-all_kmers = kmer_frequency.keys()
-max_frequency = 0
-​
-for each kmer in all_kmers:
-
-  freq = kmer_frequency[kmer]
-  tally[freq] = tally[freq] + 1
-  
-  if freq > max_frequency:
-    max_frequency = freq
-
-freq_spectrum = []​
-
-## now print in sorted order
-for i in range(1, max_frequency+1):
-  if i in tally:
-    freq = tally[i]
-    append freq to freq_spectrum
-  else:
-    append 0 to freq_spectrum
-    </code>
-  </pre>
-</details>
-
-#### **Step 3.3** 
-
-Using your list from Step 3.2, plot the kmer frequency spectrum: x-axis is the kmer frequency, and the y-axis is the number of kmers that occur at each of those frequencies times. Make sure to plot both the x and y-axis in log space. Upload this graph as `ex4_kmer_spec.png` in your submission directory.
-
-#### **Step 3.4** 
-
-Using your list from Step 3.2, answer the following questions. Record your answers in your `README.md`.
-1. What percent of the genome is unique (e.g. what percent of the kmers occur 1 time)?
-2. What percent of the genome is repetitive (occurs more than 1 time)?
-3. What percent occurs more than 1000 times? 
-
-* **Note**: For this analysis, you should separately consider all of the kmers in the genome, e.g. the denominator will be G-k+1. When computing the unique percentage, use the number of unique kmers as the numerator. When computing repetitive percentages, make sure to separately count each instance of a repetitve kmer. For example the string "GCATCATCAT" has kmers: GCA, CAT, ATC, TCA, CAT, ATC, TCA, CAT. Of these 1/8 (12.5%) are unique and 7/8 (87.5%) are repetitive
+1. Loading in reads and converting the to an arbitrary length set of k-mers
+2. Constructing a De Bruijn graph from the set of k-mers
+3. Reconstructing the original genome from the De Bruijn graph
+4. Exploring how repeats affect the graph and genome reconstruction
+<br><br>
 
 ## Submission
 
-1. Python and R scripts with all code for the assignment (**5 points total**)
-  * Code to simulate read coverage (**2 points**)
-  * Code to calculate Poisson and Normal distribution expectations (**0.5 point**)
-  * Code to count 0 coverage occurences (**0.5 point**)
-  * Code to plot `ex1_*_cov.png` (**1 point**)
-  * Code to generate the edges of the de Bruijn graph (**1 point**)
-2. `README.md` file with answers to questions in the assignment (**3 points total**)
-  * Answer to question in Step 1.1 (**0.5 point**)
-  * Answer to questions in Steps 1.4 - 1.6 (**1 point**)
-  * Answer to question in Step 2.4 (**0.5 point**)
-  * Answer to question in Step 2.5 (**0.5 point**)
-  * Answer to question in Step 2.6 (**0.5 point**)
-3. Figures for exercises 1 and 2 (**2 points total**)
-  * `ex1_3x_cov.png` clearly labelled (**0.5 point**)
-  * `ex1_10x_cov.png` clearly labelled (**0.5 point**)
-  * `ex1_30x_cov.png` clearly labelled (**0.5 point**)
-  * `ex2_digraph.png` (just the output of `dot`) (**0.5 point**)
+Before you begin, create a `week11` folder in your `QBB2026-answers` repo. You will be expected to turn in 4 files for this assignment.
+
+1. A python script assembled across parts 1-3
+2. A README with written answers to questions 1c, 2c, 3b (the reconstructed sequence), 4b, and 4c.
+3. Two De Bruijn graph visualizations, one from 2a and one from 4a.
+<br><br>
+
+### Part 1: From Reads to K-mers
+
+The file `clean_reads.txt` contains simulated error-free reads from an unknown circular bacterial plasmid fragment, one per line.
+
+**1a.** In your script, write a function `get_kmers(read, k)` that returns a list of all overlapping k-mers of length `k` from a single read.
+
+**1b.** Using `get_kmers`, load the reads from `clean_reads.txt` and generate all k-mers (k=5) from the full set of reads. Store them in one combined list called `all_kmers`.
+
+**1c. (Written, 2-3 sentences)** Why do we break reads into k-mers instead of just trying to find overlaps between the full-length reads directly? Hint: think about computational cost with millions of reads.
+
+### Part 2: Building the De Bruijn Graph (30 min)
+
+A De Bruijn graph can be represented in Python as a dictionary, where each key is a (*k*-1)-mer node, and its value is a dictionary of output (*k*-1)-mer nodes and associated weights (i.e. the number of times that edge appears in the reads).
+
+**2a.** Write a function `build_debruijn_graph(kmers)` that takes a list of k-mers and returns a dictionary representing the De Bruijn graph. For each k-mer, the prefix (first *k*-1 characters) should point to the suffix (last *k*-1 characters).
+
+*Hint:* Don't forget to add a node for each suffix (*k*-1)-mer, even though it may have no outgoing edges.
+
+In order to visualize your de Bruijn graph, you will us a Python package called `graphviz`. In order to do this, you can include the following function in your code, assuming that the graph input is a dictionary of dictionaries as described above.
+
+```python
+import graphviz
+
+def save_graph(graph, fname):
+    dot = graphviz.Digraph(format='png')
+    for node in graph.keys():
+        dot.node(node)
+    for node, edges in graph.items():
+        for edge, label in edges.items():
+            dot.edge(node, edge, label=f"{label}")
+    dot.render(fname, view=True)
+```
+
+**2b.** Run your function on `all_kmers` from Part 1b and print the resulting graph.
+
+**2c. (Written)** Look at your printed graph. How many nodes have exactly one outgoing edge and one incoming edge? What does that tell you about the structure of this particular dataset (i.e., is there a unique, unambiguous path through it)? Why do the edges not all have the same weight?
+
+### Part 3: Reconstructing the Genome
+
+Because this example graph is simple (no branching), you can reconstruct the genome by starting at the node with no incoming edges (or any node, if circular) and walking the graph, adding one new character at a time.
+
+**3a.** In your code, write a function to find the `start_node` of your graph. It should be a node that has no incoming edges.
+
+**3b.** Write a function `walk_graph(graph, start_node)` that walks the graph starting at `start_node`, following edges until it reaches a node with no outgoing edges (or has visited all edges). It should return the assembled sequence as a string. Record this sequence.
+
+*Hint:* Since each node is a (k-1)-mer, and you're moving to a node that overlaps the current one by k-2 characters, you only need to append the final character of each new node you visit.
+
+Run your function and print the reconstructed sequence. Does it match a sequence you could have guessed by eye from the original reads?
+
+
+### Part 4: When Assembly Gets Hard
+
+Now consider th set of reads in `repeat_reads.txt`, generated from a genome containing a **repeated sequence**.
+
+**4a.** Run your code on this set of reads. When you visualize the De Bruijn graph for these reads (k=5), you should find that two nodes has **two outgoing edges** instead of one — this is the signature of a repeat in the genome that is longer than *k*-1.
+
+**4b. (Written)** Find a valid sequence that could be represented by this graph. Is it the only one? Why or why not?
+
+**4c. (Written, 2-3 sentences)** If you were an assembler developer, name one way you could reduce this ambiguity (e.g., something about read length, k-mer size, or paired-end information — one sentence of informed speculation is fine).
+<br><br>
+
+## Submission
+
+1. Python script that generates and saves a De Bruijn graph based on user input (**5.5 points total**)
+	* Part 1: Find all k-mers (**1 point**)
+	* Part 2: Build De Bruijn graph (**2 points**)
+	* Part 3a: Find start_node (**1 point**)
+	* Part 3b: Walk graph (**1.5 points**)
+2. De Bruijn plot from part 2a (**1 point**)
+3. De Bruijn plot from part 4a (**1 point**)
+4. Question from part 1c (**0.5 points**)
+5. Question from part 2c (**0.5 points**)
+6. Question from part 3b (**0.5 points**)
+7. Question from part 4b (**0.5 points**)
+8. Question from part 4c (**0.5 points**)
 
 **Total Points: 10**
-
-<br><br>
