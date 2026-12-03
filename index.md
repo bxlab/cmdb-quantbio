@@ -28,7 +28,7 @@ layout: default
 | 9     | 11/13 | Rajiv McCoy     | Project Work + [Bootstrap and Permutation Demo](webpages/bootstrap.html)    |          |       |
 | 10    | 11/20 | Mike Sauria     | [Sequence Alignment](webpages/week10.html)      | 11/30    | 12/11 |
 | 11    | 11/27 |                 | Thanksgiving                                    |          |       |
-| 12    | 12/4  | Mike Sauria     | Genome Assembly                                 | 12/14    | 12/23 |
+| 12    | 12/4  | Mike Sauria     | [Genome Assembly](webpages/week11.html)     | 12/14    | 12/23 |
 | 13    | 12/11 |                 | Final Presentations                             |          |       |
 {:.table.table-striped.well}
 
