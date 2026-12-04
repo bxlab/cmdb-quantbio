@@ -91,16 +91,37 @@ A De Bruijn graph can be represented in Python as a dictionary, where each key i
 In order to visualize your de Bruijn graph, you will us a Python package called `graphviz`. In order to do this, you can include the following function in your code, assuming that the graph input is a dictionary of dictionaries as described above.
 
 ```python
-import graphviz
+import networkx
+import matplotlib.pyplot as plt
 
 def save_graph(graph, fname):
-    dot = graphviz.Digraph(format='png')
-    for node in graph.keys():
-        dot.node(node)
+    G = networkx.DiGraph()
+    nx_edges = []
+    labels = {}
     for node, edges in graph.items():
         for edge, label in edges.items():
-            dot.edge(node, edge, label=f"{label}")
-    dot.render(fname, view=True)
+            nx_edges.append((node, edge, 1))
+            labels[(node, edge)] = label
+    G.add_weighted_edges_from(nx_edges)
+    pos = networkx.planar_layout(G)
+    plt.figure(figsize=(12,12))
+    networkx.draw_networkx(
+        G,
+        pos,
+        with_labels=True,
+        arrows=True,
+        node_size=1500,
+        font_size=12,
+        font_weight='bold',
+        edge_color='gray',
+        node_color='lightgray',
+        connectionstyle="arc3,rad=0.1"
+    )
+    networkx.draw_networkx_edge_labels(G, pos, edge_labels=labels, label_pos=0.3)
+    plt.axis('off')
+    plt.tight_layout()
+    plt.show()
+    plt.savefig(fname)
 ```
 
 **2b.** Run your function on `all_kmers` from Part 1b and print the resulting graph.
@@ -125,6 +146,9 @@ Run your function and print the reconstructed sequence. Does it match a sequence
 Now consider th set of reads in `repeat_reads.txt`, generated from a genome containing a **repeated sequence**.
 
 **4a.** Run your code on this set of reads. When you visualize the De Bruijn graph for these reads (k=5), you should find that two nodes has **two outgoing edges** instead of one — this is the signature of a repeat in the genome that is longer than *k*-1.
+
+*Hint:* Your Eulerian walk function won't work as is. THis isn't an issue as you don't need to make it work for this graph, but you program will hang and you will need to ctrl-c to exit. Just make sure the plotting happens before the walk in your script.
+
 
 **4b. (Written)** Find a valid sequence that could be represented by this graph. Is it the only one? Why or why not?
 
